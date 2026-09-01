@@ -3,11 +3,18 @@
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
 ![Python](https://img.shields.io/badge/python-3.11-blue.svg)
 ![Streamlit](https://img.shields.io/badge/frontend-Streamlit-FF4B4B.svg)
+![LangGraph](https://img.shields.io/badge/LangGraph-ReAct%20agent-1C3C3C.svg)
 
 A portfolio-grade agentic RAG system: retrieval-augmented generation, tool-routing via LangGraph, cost-aware model selection, and a fine-tuned resume screener (separate service) — deployed and live.
 
 **🔗 Live demo:** https://agentic-rag-groq.streamlit.app
 *(runs entirely on Streamlit Community Cloud — no separate backend required)*
+
+**TL;DR**
+- 🚫 **Refuses instead of guessing** — answers strictly from retrieved chunks; when nothing relevant is found, it says so instead of hallucinating from general knowledge.
+- 💸 **Cost-aware by design** — routes low-complexity questions to a smaller/cheaper model and only pays for the larger model on questions that need it.
+- 📅 **Handled a live model deprecation, dated and documented** — migrated off `llama-3.3-70b-versatile` ahead of Groq's actual shutdown date, not after something broke (see [Tech stack](#tech-stack)).
+- 🔍 **Honest about what isn't finished** — the eval harness is real and wired in, but the eval set is currently placeholder data; see [Results](#results) and [Known limitations](#known-limitations) rather than a hardcoded score.
 
 ---
 
@@ -161,7 +168,7 @@ CORS on the backend is scoped to the deployed Streamlit origin only.
 ## Known limitations
 
 - `gpt-oss-120b`'s tool-calling via Groq occasionally malforms a function call on ambiguous questions, surfacing as a 500 error. Not yet hardened — a candidate for a stricter tool-calling system prompt or a fallback retry.
-- `screen_resume` expects a separate local/deployed service (`llm-finetune-resume-screener`) and fails gracefully if it's not reachable — this feature isn't live in the deployed demo.
+- `screen_resume` expects a separate local/deployed service (`llm-finetune-resume-screener`) and fails gracefully if it's not reachable — this feature isn't live in the deployed demo. *(⚠️ verify: confirm whether this is the current name of the `resume-screener-lora` repo, or a distinct/older project — the naming differs from the LoRA resume screener referenced elsewhere in the portfolio.)*
 - `route_query`'s complexity gate is a word-count heuristic, not a trained classifier — it will occasionally misroute a short-but-hard question to the cheaper model.
 
 ---
@@ -175,3 +182,16 @@ Cost comparison (`src/eval/cost_comparison.py`) pulls real per-model traffic fro
 ## What I'd improve with more time
 
 A trained complexity classifier in place of the word-count heuristic, a stricter tool-calling system prompt to eliminate the occasional malformed Groq tool call, and a persistent local fallback for a future hosted deployment of the standalone API.
+
+---
+
+## License
+
+Distributed under the MIT License. See `LICENSE` for more information.
+
+## Author
+
+**Ayush Singh Tomar**
+[GitHub](https://github.com/ayush-s-tomar) · [LinkedIn](https://www.linkedin.com/in/ayushsinghtomar)
+
+Part of my AI developer portfolio — see also [resume-screener-lora](https://github.com/ayush-s-tomar/resume-screener-lora), the LoRA fine-tuned resume screener referenced above.
