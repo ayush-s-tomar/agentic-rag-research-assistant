@@ -18,13 +18,19 @@ A portfolio-grade agentic RAG system: retrieval-augmented generation, tool-routi
 
 ---
 
+## 📚 Contents
+
+[Demo](#demo) · [What It Does](#what-it-does) · [Architecture](#architecture) · [Tech Stack](#tech-stack) · [Quickstart](#quickstart--run-it-locally) · [Project Phases](#project-phases) · [Deployment](#deployment) · [Design Decisions](#design-decisions--tradeoffs) · [Known Limitations](#known-limitations) · [Results](#results) · [Roadmap](#roadmap) · [License](#license)
+
+---
+
 ## Demo
 
 ![Agentic RAG Research Assistant — upload, embed, retrieve, grounded answer](./assets/agentic_rag_banner.png)
 
 ### 🎞️ Quick preview
 
-![Agentic RAG Assistant demo](./assets/demo.gif)
+![Agentic RAG Assistant demo — grounded answer with citation, then an honest refusal on an uncovered question](./assets/demo.gif)
 
 ### 📹 Full video walkthrough
 
@@ -44,7 +50,7 @@ Ask a question, and the agent:
 2. Answers **only** from retrieved content — if nothing relevant is found, it says so instead of guessing
 3. Routes queries between `llama-3.1-8b-instant` and `openai/gpt-oss-120b` based on complexity, so short factual questions don't pay large-model latency/cost
 
-A LoRA fine-tuned resume screener exists as a separate service and can be called via `screen_resume` — not wired into the live demo's default flow.
+A LoRA fine-tuned resume screener ([resume-screener-lora](https://github.com/ayush-s-tomar/resume-screener-lora)) exists as a separate service and can be called via `screen_resume` — not wired into the live demo's default flow.
 
 A standalone FastAPI backend (`src/api.py`) also exists for running the agent as an HTTP API — useful for local development or integrating into other tools — but it is **not** required for the live Streamlit demo above, which talks to Groq and Qdrant directly.
 
@@ -168,7 +174,7 @@ CORS on the backend is scoped to the deployed Streamlit origin only.
 ## Known limitations
 
 - `gpt-oss-120b`'s tool-calling via Groq occasionally malforms a function call on ambiguous questions, surfacing as a 500 error. Not yet hardened — a candidate for a stricter tool-calling system prompt or a fallback retry.
-- `screen_resume` expects a separate local/deployed service (`llm-finetune-resume-screener`) and fails gracefully if it's not reachable — this feature isn't live in the deployed demo. *(⚠️ verify: confirm whether this is the current name of the `resume-screener-lora` repo, or a distinct/older project — the naming differs from the LoRA resume screener referenced elsewhere in the portfolio.)*
+- `screen_resume` calls out to [resume-screener-lora](https://github.com/ayush-s-tomar/resume-screener-lora) as a separate local/deployed service and fails gracefully if it's not reachable — this feature isn't live in the deployed demo.
 - `route_query`'s complexity gate is a word-count heuristic, not a trained classifier — it will occasionally misroute a short-but-hard question to the cheaper model.
 
 ---
@@ -179,9 +185,14 @@ Eval harness (RAGAS: faithfulness, answer relevancy, context precision) is built
 
 Cost comparison (`src/eval/cost_comparison.py`) pulls real per-model traffic from `src/eval/request_log.csv` once there's enough routed traffic logged; falls back to a clearly-labeled projection otherwise.
 
-## What I'd improve with more time
+---
 
-A trained complexity classifier in place of the word-count heuristic, a stricter tool-calling system prompt to eliminate the occasional malformed Groq tool call, and a persistent local fallback for a future hosted deployment of the standalone API.
+## Roadmap
+
+- [ ] Real 30–50 question/answer eval set to replace the placeholder data in `src/eval/eval_set.jsonl`
+- [ ] A trained complexity classifier in place of the word-count heuristic in `route_query`
+- [ ] A stricter tool-calling system prompt to eliminate the occasional malformed Groq tool call
+- [ ] A persistent local fallback ahead of any future hosted deployment of the standalone API
 
 ---
 
@@ -192,6 +203,6 @@ Distributed under the MIT License. See `LICENSE` for more information.
 ## Author
 
 **Ayush Singh Tomar**
-[GitHub](https://github.com/ayush-s-tomar) · [LinkedIn](https://www.linkedin.com/in/ayushsinghtomar)
+[GitHub](https://github.com/ayush-s-tomar) · [LinkedIn](https://www.linkedin.com/in/ayushsinghtomar) · [Portfolio](https://ayush-s-tomar.vercel.app)
 
 Part of my AI developer portfolio — see also [resume-screener-lora](https://github.com/ayush-s-tomar/resume-screener-lora), the LoRA fine-tuned resume screener referenced above.
