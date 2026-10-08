@@ -1,4 +1,13 @@
 # 🔎 Agentic RAG Research Assistant
+
+<!-- TODO (verify before publishing): the routed cheap tier in route_query is llama-3.1-8b-instant,
+which Groq shut down on 2026-08-16 (same date as llama-3.3-70b-versatile). The primary model was
+migrated to openai/gpt-oss-120b, but this README never mentions the cheap tier being migrated. If
+src/agent.py still routes to llama-3.1-8b-instant, every low-complexity question fails with
+model_not_found. Migrate it to openai/gpt-oss-20b (Groq's named replacement), confirm a short
+factual question answers on the live demo, then update the model name in "What it does",
+"Architecture", "Tech stack" and "Design decisions" below. -->
+
 ![CI](https://github.com/ayush-s-tomar/agentic-rag-research-assistant/actions/workflows/ci.yml/badge.svg)
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
 ![Python](https://img.shields.io/badge/python-3.11-blue.svg)
@@ -13,7 +22,7 @@ A portfolio-grade agentic RAG system: retrieval-augmented generation, tool-routi
 **TL;DR**
 - 🚫 **Refuses instead of guessing** — answers strictly from retrieved chunks; when nothing relevant is found, it says so instead of hallucinating from general knowledge.
 - 💸 **Cost-aware by design** — routes low-complexity questions to a smaller/cheaper model and only pays for the larger model on questions that need it.
-- 📅 **Handled a live model deprecation, dated and documented** — migrated off `llama-3.3-70b-versatile` ahead of Groq's actual shutdown date, not after something broke (see [Tech stack](#tech-stack)).
+- 📅 **Handled a live model deprecation, dated and documented** — migrated the primary model off `llama-3.3-70b-versatile` ahead of Groq's actual shutdown date, not after something broke (see [Tech stack](#tech-stack)). The routed cheap tier names a model Groq shut down on the same date; its migration is still to be confirmed (see [Known limitations](#known-limitations)).
 - 🔍 **Honest about what isn't finished** — the eval harness is real and wired in, but the eval set is currently placeholder data; see [Results](#results) and [Known limitations](#known-limitations) rather than a hardcoded score.
 
 ---
@@ -88,7 +97,7 @@ LangGraph ReAct agent (src/agent.py)  — same agent as above, exposed over HTTP
 
 | Layer | Tech |
 |---|---|
-| LLM inference | Groq — `openai/gpt-oss-120b` (primary), `llama-3.1-8b-instant` (routed, low-complexity queries) |
+| LLM inference | Groq — `openai/gpt-oss-120b` (primary), `llama-3.1-8b-instant` (routed, low-complexity queries — **shut down by Groq 2026-08-16, migration unconfirmed, see TODO at top**) |
 | Agent framework | LangGraph (ReAct agent) |
 | Vector store | Qdrant Cloud |
 | Embeddings | HuggingFace `bge-small-en-v1.5` |
@@ -173,6 +182,7 @@ CORS on the backend is scoped to the deployed Streamlit origin only.
 
 ## Known limitations
 
+- **The cheap routing tier may currently be broken.** `route_query` sends low-complexity questions to `llama-3.1-8b-instant`, which Groq shut down on 2026-08-16. The primary model was migrated; the cheap tier's migration is unconfirmed as of this writing, so short factual questions on the live demo may error until it moves to `openai/gpt-oss-20b`.
 - `gpt-oss-120b`'s tool-calling via Groq occasionally malforms a function call on ambiguous questions, surfacing as a 500 error. Not yet hardened — a candidate for a stricter tool-calling system prompt or a fallback retry.
 - `screen_resume` calls out to [resume-screener-lora](https://github.com/ayush-s-tomar/resume-screener-lora) as a separate local/deployed service and fails gracefully if it's not reachable — this feature isn't live in the deployed demo.
 - `route_query`'s complexity gate is a word-count heuristic, not a trained classifier — it will occasionally misroute a short-but-hard question to the cheaper model.
@@ -189,6 +199,7 @@ Cost comparison (`src/eval/cost_comparison.py`) pulls real per-model traffic fro
 
 ## Roadmap
 
+- [ ] Migrate the cheap routing tier from `llama-3.1-8b-instant` to `openai/gpt-oss-20b`, and read both tier model IDs from config so the next Groq retirement is a one-line change
 - [ ] Real 30–50 question/answer eval set to replace the placeholder data in `src/eval/eval_set.jsonl`
 - [ ] A trained complexity classifier in place of the word-count heuristic in `route_query`
 - [ ] A stricter tool-calling system prompt to eliminate the occasional malformed Groq tool call
