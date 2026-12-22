@@ -1,7 +1,14 @@
 """Lightweight optional dependency stubs for tests that import application modules."""
 import importlib.util
+import os
 import sys
 from types import ModuleType, SimpleNamespace
+
+
+# src.agent and src.tools.tools build their Groq client when imported. Give them a
+# placeholder key so importing never needs a real credential; no request is ever sent.
+os.environ.setdefault("GROQ_API_KEY", "test-key-not-used")
+os.environ.setdefault("OPENAI_API_KEY", "test-key-not-used")
 
 
 def _is_installed(package_name: str) -> bool:
