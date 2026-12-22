@@ -12,9 +12,9 @@ intentionally omitted from the short [README](../README.md).
 - **Strict grounding:** the agent must retrieve relevant document content
   before answering document-specific questions and should refuse when the
   content is insufficient.
-- **Qdrant Cloud:** hosted persistence avoids losing the knowledge base when
-  an application host restarts. It introduces dependence on the configured
-  Qdrant service and its availability.
+- **Local Qdrant by default:** the demo persists its vector database in
+  `.qdrant_local/`, so it works without a Qdrant account. Setting `QDRANT_URL`
+  and `QDRANT_API_KEY` opts into Qdrant Cloud.
 - **Local embeddings:** `sentence-transformers` downloads
   `BAAI/bge-small-en-v1.5` and generates embeddings locally. The first run
   requires downloading the model; no Hugging Face API token is needed.
@@ -39,9 +39,13 @@ placeholder data. No evaluation scores are reported.
 
 ## Operational notes
 
-- The Streamlit app connects directly to Groq and Qdrant Cloud.
+- The Streamlit app requires `GROQ_API_KEY`. It uses local Qdrant by default;
+  Qdrant Cloud configuration is optional.
+- An empty vector collection is populated from `docs/demo_handbook.md` on
+  first use.
 - The standalone FastAPI app is optional and intended for local use.
-- Required deployment secrets are `GROQ_API_KEY`, `QDRANT_URL`, and
-  `QDRANT_API_KEY`; model IDs are optional environment settings with defaults.
+- Required deployment secret is `GROQ_API_KEY`; `QDRANT_URL` and
+  `QDRANT_API_KEY` are optional for cloud storage. Model IDs are optional
+  environment settings with defaults.
 - `src/eval/cost_comparison.py` uses Groq's current per-million-token prices
   and reads `src/eval/request_log.csv` when routed traffic is available.

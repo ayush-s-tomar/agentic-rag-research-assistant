@@ -1,18 +1,12 @@
 """
-Shared Qdrant Cloud vectorstore module.
-
-Replaces local Chroma persistence (data/chroma_db) so the knowledge base
-survives Render free-tier spin-downs. Render wipes the local filesystem on
-every restart/redeploy/idle spin-down, which is why re-uploading was
-required every time - this module points at a persistent, externally
-hosted vector store instead.
-
-Requires QDRANT_URL and QDRANT_API_KEY to be set in the environment
-(.env locally, Render environment variables in production).
+Shared Qdrant vector store. It uses a persistent local database by default;
+set QDRANT_URL and QDRANT_API_KEY to opt into Qdrant Cloud.
 """
 from __future__ import annotations
 
+import logging
 import os
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dotenv import load_dotenv
@@ -25,10 +19,18 @@ if TYPE_CHECKING:
 
 load_dotenv()
 
+logger = logging.getLogger(__name__)
 COLLECTION_NAME = os.getenv("QDRANT_COLLECTION", "nimbus_docs")
+QDRANT_LOCAL_PATH = Path(
+    os.getenv(
+        "QDRANT_LOCAL_PATH",
+        str(Path(__file__).resolve().parents[1] / ".qdrant_local"),
+    )
+)
 QDRANT_UNAVAILABLE_MESSAGE = (
     "The document database is unavailable right now. Please try again later."
 )
+SAMPLE_HANDBOOK_PATH = Path(__file__).resolve().parents[1] / "docs" / "demo_handbook.md"
 # BAAI/bge-small-en-v1.5 (the model used in HFInferenceEmbeddings) outputs
 # 384-dimensional vectors. If you ever change the embedding model, this
 # must be updated to match, or collection creation will silently produce
@@ -68,11 +70,15 @@ def _get_client() -> QdrantClient:
         return _client
 
     url = os.getenv("QDRANT_URL")
+    if not url:
+        QDRANT_LOCAL_PATH.mkdir(parents=True, exist_ok=True)
+        _client = QdrantClient(path=str(QDRANT_LOCAL_PATH))
+        return _client
+
     api_key = os.getenv("QDRANT_API_KEY")
-    if not url or not api_key:
+    if not api_key:
         raise VectorStoreUnavailableError(
-            "QDRANT_URL and QDRANT_API_KEY must be set in the environment "
-            "(.env locally, Streamlit Cloud secrets in production)."
+            "QDRANT_API_KEY must be set when QDRANT_URL is configured."
         )
     try:
         _client = QdrantClient(url=url, api_key=api_key, timeout=QDRANT_TIMEOUT)
@@ -97,13 +103,34 @@ def _ensure_collection(client: QdrantClient) -> None:
         )
 
 
-def get_vectorstore() -> QdrantVectorStore:
-    """Return a cached QdrantVectorStore backed by Qdrant Cloud.
+def _seed_sample_handbook(
+    client: QdrantClient, vectorstore: QdrantVectorStore
+) -> None:
+    if client.count(collection_name=COLLECTION_NAME, exact=True).count:
+        return
 
-    Creates the collection on first call if it doesn't exist yet. Safe to
-    call from both the ingest path (adding documents) and the retrieve
-    path (similarity search) - both will share the same collection.
-    """
+    handbook = SAMPLE_HANDBOOK_PATH.read_text(encoding="utf-8")
+    paragraphs = [part.strip() for part in handbook.split("\n\n") if part.strip()]
+    chunks = []
+    current = ""
+    for paragraph in paragraphs:
+        if current and len(current) + len(paragraph) + 2 > 800:
+            chunks.append(current)
+            current = ""
+        current = f"{current}\n\n{paragraph}".strip()
+    if current:
+        chunks.append(current)
+    if not chunks:
+        raise ValueError(f"Sample handbook is empty: {SAMPLE_HANDBOOK_PATH}")
+
+    vectorstore.add_texts(
+        texts=chunks,
+        metadatas=[{"source": "Demo handbook"} for _ in chunks],
+    )
+
+
+def get_vectorstore() -> QdrantVectorStore:
+    """Return the cached local/cloud store, seeding the handbook when empty."""
     global _vectorstore
     if _vectorstore is not None:
         return _vectorstore
@@ -116,10 +143,12 @@ def get_vectorstore() -> QdrantVectorStore:
             collection_name=COLLECTION_NAME,
             embedding=_get_embeddings(),
         )
+        _seed_sample_handbook(client, _vectorstore)
     except VectorStoreUnavailableError:
         raise
     except Exception as e:
         _vectorstore = None
+        logger.exception("Could not initialize the document database")
         raise VectorStoreUnavailableError(
             "Could not initialize the document database."
         ) from e

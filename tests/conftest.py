@@ -4,7 +4,6 @@ import os
 import sys
 from types import ModuleType, SimpleNamespace
 
-
 # src.agent and src.tools.tools build their Groq client when imported. Give them a
 # placeholder key so importing never needs a real credential; no request is ever sent.
 os.environ.setdefault("GROQ_API_KEY", "test-key-not-used")
@@ -61,6 +60,7 @@ if not _is_installed("langchain_core"):
     langchain_core = _module("langchain_core", package=True)
     tools = _module("langchain_core.tools")
     messages = _module("langchain_core.messages")
+    embeddings = _module("langchain_core.embeddings")
 
     def tool(function=None, **kwargs):
         def decorate(func):
@@ -81,11 +81,16 @@ if not _is_installed("langchain_core"):
     class AIMessageChunk:
         pass
 
+    class Embeddings:
+        pass
+
     tools.tool = tool
     messages.SystemMessage = SystemMessage
     messages.AIMessageChunk = AIMessageChunk
+    embeddings.Embeddings = Embeddings
     langchain_core.tools = tools
     langchain_core.messages = messages
+    langchain_core.embeddings = embeddings
 
 
 if not _is_installed("langchain_openai"):
@@ -152,3 +157,13 @@ if not _is_installed("requests"):
 if not _is_installed("dotenv"):
     module = _module("dotenv")
     module.load_dotenv = lambda *a, **k: False
+
+
+if not _is_installed("sentence_transformers"):
+    module = _module("sentence_transformers")
+
+    class SentenceTransformer:
+        def __init__(self, *args, **kwargs):
+            raise AssertionError("Embedding model downloads are disabled in tests.")
+
+    module.SentenceTransformer = SentenceTransformer

@@ -40,7 +40,7 @@ Streamlit app (frontend/app.py)
    |
    v
 Agent (src/agent.py) -- Groq primary model
-   |-- retrieve_docs --> Qdrant Cloud
+   |-- retrieve_docs --> local Qdrant (or optional Qdrant Cloud)
    |                      ^
    |                      |
    |                local sentence-transformers embeddings
@@ -56,7 +56,7 @@ The optional FastAPI app in `src/api.py` exposes the same agent over HTTP.
 |---|---|
 | Inference | Groq, configured by `PRIMARY_MODEL` and `CHEAP_MODEL` |
 | Agent | LangChain agent with LangGraph |
-| Vector store | Qdrant Cloud |
+| Vector store | Local persistent Qdrant; optional Qdrant Cloud |
 | Embeddings | Local `sentence-transformers`, `BAAI/bge-small-en-v1.5` |
 | Frontend | Streamlit Community Cloud |
 | Optional API | FastAPI |
@@ -68,9 +68,9 @@ tokens to leave room for reasoning and short answers.
 
 ## Quickstart
 
-Requirements: Python 3.11, a Groq API key, and a Qdrant Cloud collection
-endpoint and key. The embedding model is downloaded and run locally on its
-first use.
+The demo requires only `GROQ_API_KEY` (and Python 3.11 to run locally). It uses
+a local persistent Qdrant database and automatically loads its bundled sample
+handbook, so no Qdrant account or document upload is required.
 
 ```powershell
 python -m venv .venv
@@ -79,10 +79,14 @@ pip install -r requirements.txt
 copy .env.example .env
 ```
 
-Set `GROQ_API_KEY`, `QDRANT_URL`, and `QDRANT_API_KEY` in `.env`. The model
-variables are optional and have defaults shown in `.env.example`.
+Set `GROQ_API_KEY` in `.env`. On first startup, the public
+`BAAI/bge-small-en-v1.5` embedding model downloads anonymously (about 130 MB)
+and is cached locally; no Hugging Face login or token is needed. Optional
+`QDRANT_URL` and `QDRANT_API_KEY` settings switch to Qdrant Cloud. Without a
+cloud URL, the database persists in `.qdrant_local/` (or `QDRANT_LOCAL_PATH`).
 
-Add PDF files under `data\raw\` and ingest them:
+The bundled Cedar Grove sample handbook is indexed automatically if the local
+database is empty. You can also add PDFs under `data\raw\` and ingest them:
 
 ```powershell
 python src\ingest.py

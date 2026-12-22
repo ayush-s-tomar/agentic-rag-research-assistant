@@ -20,7 +20,7 @@ from sentence_transformers import SentenceTransformer
 
 class HFInferenceEmbeddings(Embeddings):
     def __init__(self, model: str = "BAAI/bge-small-en-v1.5"):
-        self._model = SentenceTransformer(model)
+        self._model = SentenceTransformer(model, token=False)
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
         if not texts:
