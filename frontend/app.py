@@ -24,11 +24,9 @@ import uuid
 
 import streamlit as st
 
-# st.set_page_config() MUST be the very first Streamlit command executed in
-# the script — before st.error/st.stop in the secrets check below, and
-# before the @st.cache_resource-decorated _init_backend() call (whose
-# show_spinner=... also issues a Streamlit command). Calling anything else
-# on `st` first raises StreamlitAPIException: "set_page_config() can only
+# st.set_page_config() MUST be the first Streamlit command executed in the
+# script, before st.error/st.stop in the secrets check below. Calling anything
+# else on `st` first raises StreamlitAPIException: "set_page_config() can only
 # be called once per app, and must be called as the first Streamlit
 # command in your script." Keep this block here, at the top, permanently —
 # do not move page_config down near st.title() again.
@@ -68,43 +66,19 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from pypdf import PdfReader
 from qdrant_client.http.models import FieldCondition, Filter, MatchValue, PointStruct
 
-# agent.py / vectorstore.py construct network clients (Qdrant, Groq/OpenAI,
-# HF embeddings) at module import time. Streamlit reruns this entire script
-# on every user interaction — normally Python's import cache means a module
-# only executes once per process, but Streamlit Cloud's file-watcher/rerun
-# machinery can trigger re-execution more often than that guarantee holds.
-# Repeated client construction without teardown leaks memory until the
-# process gets OOM-killed and silently restarted by the platform, which from
-# the outside looks identical to a permanent hang or crash loop.
-#
-# st.cache_resource forces this init to run exactly ONCE per process no
-# matter how many times the script reruns, and shares the same objects
-# across all reruns and all users hitting this instance.
+# Agent and vector-store modules are safe to import. Qdrant is connected only
+# when an action needs the knowledge base, so an unavailable database does
+# not prevent the page itself from rendering.
 from src.agent import run_agent as _run_agent  # noqa: E402
 from src.agent import stream_agent as _stream_agent
-from src.vectorstore import COLLECTION_NAME
+from src.vectorstore import (
+    COLLECTION_NAME,
+    QDRANT_UNAVAILABLE_MESSAGE,
+    VectorStoreUnavailableError,
+)
 from src.vectorstore import _get_client as _get_client_raw
 from src.vectorstore import get_vectorstore as _get_vectorstore_raw  # noqa: E402
 
-
-@st.cache_resource(show_spinner="Connecting to the knowledge base and model provider...")
-def _init_backend():
-    try:
-        vs = _get_vectorstore_raw()
-        return {"ok": True, "vectorstore": vs}
-    except Exception as e:
-        return {"ok": False, "error": str(e)}
-
-
-_backend = _init_backend()
-if not _backend["ok"]:
-    st.error(
-        "Backend initialization failed. This usually means Qdrant or the "
-        "embeddings provider rejected the connection (bad URL/key, or a "
-        "suspended free-tier cluster) rather than a code bug.\n\n"
-        f"Details: {_backend['error']}"
-    )
-    st.stop()
 
 run_agent = _run_agent
 stream_agent = _stream_agent
@@ -242,8 +216,21 @@ with st.sidebar:
                         "success",
                         f"Added {uploaded_file.name} — {chunks_added} chunks embedded.",
                     )
-                except Exception as e:
-                    st.session_state.last_upload_status = ("error", f"Upload failed: {e}")
+                except VectorStoreUnavailableError:
+                    st.session_state.last_upload_status = (
+                        "error",
+                        QDRANT_UNAVAILABLE_MESSAGE,
+                    )
+                except ValueError:
+                    st.session_state.last_upload_status = (
+                        "error",
+                        "The PDF could not be processed. Check that it contains readable text.",
+                    )
+                except Exception:
+                    st.session_state.last_upload_status = (
+                        "error",
+                        QDRANT_UNAVAILABLE_MESSAGE,
+                    )
 
     if st.session_state.last_upload_status:
         kind, msg = st.session_state.last_upload_status
@@ -257,13 +244,13 @@ with st.sidebar:
 
     try:
         documents = list_documents()
-    except Exception as e:
-        documents = []
-        st.caption(f"Could not load document list: {e}")
+    except Exception:
+        documents = None
+        st.error(QDRANT_UNAVAILABLE_MESSAGE)
 
-    if not documents:
+    if documents is not None and not documents:
         st.caption("No documents ingested yet.")
-    else:
+    elif documents is not None:
         for doc in documents:
             col1, col2 = st.columns([4, 1])
             with col1:
@@ -276,7 +263,10 @@ with st.sidebar:
                         st.session_state.last_upload_status = None
                         st.rerun()
                     except Exception as e:
-                        st.error(f"Delete failed: {e}")
+                        if isinstance(e, ValueError):
+                            st.error("Could not find that document in the knowledge base.")
+                        else:
+                            st.error(QDRANT_UNAVAILABLE_MESSAGE)
 
 
 # ---------------------------------------------------------------------------
@@ -296,9 +286,19 @@ if question:
         st.write(question)
 
     with st.chat_message("assistant"):
-        start = time.time()
-        answer = st.write_stream(stream_agent(question))
-        latency = round(time.time() - start, 2)
-        st.caption(f"Latency: {latency}s")
+        try:
+            get_vectorstore()
+        except VectorStoreUnavailableError:
+            st.error(QDRANT_UNAVAILABLE_MESSAGE)
+            answer = QDRANT_UNAVAILABLE_MESSAGE
+        else:
+            try:
+                start = time.time()
+                answer = st.write_stream(stream_agent(question))
+                latency = round(time.time() - start, 2)
+                st.caption(f"Latency: {latency}s")
+            except Exception:
+                st.error("The request could not be completed. Please try again later.")
+                answer = "The request could not be completed. Please try again later."
 
     st.session_state.history.append(("assistant", answer))
