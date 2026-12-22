@@ -2,27 +2,27 @@
 Phase 3b — Agent that decides which tool(s) to call, then answers.
 Run directly: python -m src.agent "your question here"
 """
-import sys
 import os
 import re
+import sys
+
 from dotenv import load_dotenv
 from langchain.agents import create_agent
+from langchain_core.messages import AIMessageChunk, SystemMessage
 from langchain_openai import ChatOpenAI
-from langchain_core.messages import SystemMessage, AIMessageChunk
 from openai import RateLimitError
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_fixed
 
-from src.tools.tools import retrieve_docs, screen_resume, route_query
+from src.model_config import get_model_config
+from src.tools.tools import retrieve_docs, route_query, screen_resume
 
 load_dotenv()
 
-# llama-3.3-70b-versatile was deprecated by Groq on 2026-06-17 and shuts down
-# 2026-08-16. openai/gpt-oss-120b is Groq's recommended replacement, keeps
-# full tool-calling support (required for this agent), and has a higher
-# free-tier daily token budget (200K TPD vs 100K TPD).
+_model_config = get_model_config()
 llm = ChatOpenAI(
-    model="openai/gpt-oss-120b",
+    model=_model_config.primary,
     temperature=0,
+    max_tokens=8192,
     api_key=os.getenv("GROQ_API_KEY"),
     base_url="https://api.groq.com/openai/v1",
 )

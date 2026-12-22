@@ -37,10 +37,7 @@ EMBEDDING_DIM = 384
 # the logs. 15s is enough for a normal request; failing loud beats hanging.
 QDRANT_TIMEOUT = 15
 
-# Embeddings now run locally (sentence-transformers) instead of calling
-# HuggingFace's remote Inference API, so no api_token is needed here
-# anymore. HFInferenceEmbeddings still accepts and ignores stray kwargs,
-# but we no longer pass api_token at all since it has no effect.
+# Embeddings run locally through sentence-transformers.
 _embeddings = HFInferenceEmbeddings()
 
 _client: QdrantClient | None = None

@@ -3,10 +3,11 @@ Phase 2c — Basic retrieve-then-generate loop, no agent/tools yet.
 Run: python src/rag_basic.py "your question here"
 """
 import sys
-import os
+
 from dotenv import load_dotenv
-from openai import OpenAI
 from langchain_community.vectorstores import Chroma
+from openai import OpenAI
+
 try:
     from hf_embeddings import HFInferenceEmbeddings
 except ImportError:
@@ -14,7 +15,7 @@ except ImportError:
 
 load_dotenv()
 client = OpenAI()
-embeddings = HFInferenceEmbeddings(api_token=os.getenv("HUGGINGFACEHUB_API_TOKEN"))
+embeddings = HFInferenceEmbeddings()
 db = Chroma(persist_directory="data/chroma_db", embedding_function=embeddings)
 
 

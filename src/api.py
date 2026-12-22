@@ -3,17 +3,19 @@ Phase 5a — FastAPI backend exposing the agent as /ask.
 Run: uvicorn src.api:app --reload
 Then open http://localhost:8000/docs
 """
-import time
 import csv
 import os
 import shutil
-from fastapi import FastAPI, UploadFile, File
+import time
+
+from fastapi import FastAPI, File, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
-from langchain_community.document_loaders import PyPDFLoader
 from langchain.text_splitter import RecursiveCharacterTextSplitter
+from langchain_community.document_loaders import PyPDFLoader
 from langchain_community.vectorstores import Chroma
+from pydantic import BaseModel
+
 from src.agent import run_agent, stream_agent
 from src.hf_embeddings import HFInferenceEmbeddings
 
@@ -36,7 +38,7 @@ class Query(BaseModel):
 
 
 def _get_db():
-    embeddings = HFInferenceEmbeddings(api_token=os.getenv("HUGGINGFACEHUB_API_TOKEN"))
+    embeddings = HFInferenceEmbeddings()
     return Chroma(persist_directory=CHROMA_DIR, embedding_function=embeddings)
 
 

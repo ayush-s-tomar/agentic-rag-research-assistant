@@ -19,12 +19,7 @@ from sentence_transformers import SentenceTransformer
 
 
 class HFInferenceEmbeddings(Embeddings):
-    def __init__(self, model: str = "BAAI/bge-small-en-v1.5", **_ignored_kwargs):
-        # **_ignored_kwargs absorbs the old api_token=... call site so
-        # vectorstore.py doesn't need to change its constructor call if
-        # it's still passing api_token - it'll just be silently unused.
-        # Loading happens once per process (this object is created once at
-        # module import time in vectorstore.py and reused).
+    def __init__(self, model: str = "BAAI/bge-small-en-v1.5"):
         self._model = SentenceTransformer(model)
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
