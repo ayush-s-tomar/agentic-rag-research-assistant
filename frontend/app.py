@@ -9,13 +9,15 @@ Render's free-tier hour cap — everything runs inside this one process.
 Run locally:  streamlit run frontend/app.py
 Deploy:       Streamlit Community Cloud, main file path = frontend/app.py
 
-Required secrets (Streamlit Cloud -> App settings -> Secrets, or a local
+Required secret (Streamlit Cloud -> App settings -> Secrets, or a local
 .streamlit/secrets.toml):
     GROQ_API_KEY = "..."
+Optional cloud database settings (otherwise local Qdrant is used):
     QDRANT_URL = "..."
     QDRANT_API_KEY = "..."
     RESUME_SCREENER_URL = "..."   # optional, screen_resume degrades gracefully without it
 """
+import logging
 import os
 import pathlib
 import sys
@@ -37,14 +39,46 @@ _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+from dotenv import load_dotenv
+
+load_dotenv(_REPO_ROOT / ".env")
+
+logger = logging.getLogger(__name__)
+
 # --- Bridge Streamlit secrets into os.environ so agent.py / vectorstore.py
 # --- (which read via os.getenv, unchanged from the Render version) keep working ---
-_REQUIRED_SECRETS = ("GROQ_API_KEY", "QDRANT_URL", "QDRANT_API_KEY")
-_OPTIONAL_SECRETS = ("RESUME_SCREENER_URL", "PRIMARY_MODEL", "CHEAP_MODEL")
+_REQUIRED_SECRETS = ("GROQ_API_KEY",)
+_OPTIONAL_SECRETS = (
+    "QDRANT_URL",
+    "QDRANT_API_KEY",
+    "QDRANT_LOCAL_PATH",
+    "RESUME_SCREENER_URL",
+    "PRIMARY_MODEL",
+    "CHEAP_MODEL",
+)
+_SECRET_PATHS = (
+    _REPO_ROOT / ".streamlit" / "secrets.toml",
+    pathlib.Path(__file__).resolve().parent / ".streamlit" / "secrets.toml",
+    pathlib.Path.cwd() / ".streamlit" / "secrets.toml",
+    pathlib.Path.home() / ".streamlit" / "secrets.toml",
+)
+
+
+def _read_secret(key: str) -> str | None:
+    value = os.getenv(key)
+    if value is not None:
+        return value
+    if not any(path.is_file() for path in _SECRET_PATHS):
+        return None
+    try:
+        return st.secrets.get(key)
+    except FileNotFoundError:
+        return None
+
 
 _missing = []
 for _key in _REQUIRED_SECRETS + _OPTIONAL_SECRETS:
-    _val = st.secrets.get(_key)
+    _val = _read_secret(_key)
     if _val:
         os.environ[_key] = str(_val)
     elif _key in _REQUIRED_SECRETS:
@@ -64,12 +98,11 @@ import io
 
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from pypdf import PdfReader
-from qdrant_client.http.models import FieldCondition, Filter, MatchValue, PointStruct
 
 # Agent and vector-store modules are safe to import. Qdrant is connected only
 # when an action needs the knowledge base, so an unavailable database does
 # not prevent the page itself from rendering.
-from src.agent import run_agent as _run_agent  # noqa: E402
+from src.agent import run_agent as _run_agent
 from src.agent import stream_agent as _stream_agent
 from src.vectorstore import (
     COLLECTION_NAME,
@@ -77,8 +110,7 @@ from src.vectorstore import (
     VectorStoreUnavailableError,
 )
 from src.vectorstore import _get_client as _get_client_raw
-from src.vectorstore import get_vectorstore as _get_vectorstore_raw  # noqa: E402
-
+from src.vectorstore import get_vectorstore as _get_vectorstore_raw
 
 run_agent = _run_agent
 stream_agent = _stream_agent
@@ -173,6 +205,7 @@ def _scan_all_points():
 
 def list_documents() -> list[dict]:
     """Return [{filename, chunks}, ...] by scanning Qdrant point payloads."""
+    get_vectorstore()
     counts: dict[str, int] = {}
     for p in _scan_all_points():
         filename = _basename(_extract_source(p.payload))
@@ -217,6 +250,7 @@ with st.sidebar:
                         f"Added {uploaded_file.name} — {chunks_added} chunks embedded.",
                     )
                 except VectorStoreUnavailableError:
+                    logger.exception("Document upload could not access the database")
                     st.session_state.last_upload_status = (
                         "error",
                         QDRANT_UNAVAILABLE_MESSAGE,
@@ -227,6 +261,7 @@ with st.sidebar:
                         "The PDF could not be processed. Check that it contains readable text.",
                     )
                 except Exception:
+                    logger.exception("Document upload failed")
                     st.session_state.last_upload_status = (
                         "error",
                         QDRANT_UNAVAILABLE_MESSAGE,
@@ -245,6 +280,7 @@ with st.sidebar:
     try:
         documents = list_documents()
     except Exception:
+        logger.exception("Could not list documents from the database")
         documents = None
         st.error(QDRANT_UNAVAILABLE_MESSAGE)
 
@@ -266,6 +302,7 @@ with st.sidebar:
                         if isinstance(e, ValueError):
                             st.error("Could not find that document in the knowledge base.")
                         else:
+                            logger.exception("Could not delete a document")
                             st.error(QDRANT_UNAVAILABLE_MESSAGE)
 
 
@@ -289,6 +326,7 @@ if question:
         try:
             get_vectorstore()
         except VectorStoreUnavailableError:
+            logger.exception("Question could not access the document database")
             st.error(QDRANT_UNAVAILABLE_MESSAGE)
             answer = QDRANT_UNAVAILABLE_MESSAGE
         else:
@@ -298,6 +336,7 @@ if question:
                 latency = round(time.time() - start, 2)
                 st.caption(f"Latency: {latency}s")
             except Exception:
+                logger.exception("Question request failed")
                 st.error("The request could not be completed. Please try again later.")
                 answer = "The request could not be completed. Please try again later."
 

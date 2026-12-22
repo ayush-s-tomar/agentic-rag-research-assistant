@@ -6,6 +6,7 @@
 - route_query: classify query complexity and answer using a cheaper or larger Groq model
   accordingly — a real cost/latency tradeoff, not a label.
 """
+import logging
 import os
 
 import requests
@@ -19,6 +20,7 @@ from src.vectorstore import (
 )
 
 _db = None
+logger = logging.getLogger(__name__)
 _model_config = get_model_config()
 
 _ROUTED_MODELS = {
@@ -53,6 +55,7 @@ def retrieve_docs(query: str) -> str:
     try:
         docs = _get_db().similarity_search(query, k=6)
     except Exception:
+        logger.exception("Document retrieval failed")
         return QDRANT_UNAVAILABLE_MESSAGE
     if not docs:
         return "No relevant documents found."

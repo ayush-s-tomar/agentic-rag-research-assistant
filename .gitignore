@@ -14,3 +14,4 @@ data/raw/*
 !data/raw/.gitkeep
 src/eval/results.csv
 .streamlit/
+.qdrant_local/
