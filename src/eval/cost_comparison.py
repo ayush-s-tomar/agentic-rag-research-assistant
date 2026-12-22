@@ -5,15 +5,19 @@ available, falling back to a labeled projection when there isn't enough data yet
 
 Run: python src/eval/cost_comparison.py
 """
-import os
 import csv
+import os
+import sys
 
-# Reference prices (USD per 1K tokens) — update before publishing results.
-# llama-3.1-8b-instant and gpt-oss-120b are Groq-hosted; pricing changes,
-# so treat these as of the date you last checked https://groq.com/pricing.
-PRICES_PER_1K_TOKENS = {
-    "llama-3.1-8b-instant": {"input": 0.00005, "output": 0.00008},
-    "openai/gpt-oss-120b": {"input": 0.00015, "output": 0.0006},
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
+
+from src.model_config import get_model_config
+
+# Groq prices in USD per 1M tokens; update when provider pricing changes.
+_model_config = get_model_config()
+PRICES_PER_1M_TOKENS = {
+    _model_config.primary: {"input": 0.15, "output": 0.60},
+    _model_config.cheap: {"input": 0.075, "output": 0.30},
 }
 
 # Used only as a fallback when request_log.csv doesn't have enough rows yet.
@@ -25,8 +29,11 @@ LOG_PATH = "src/eval/request_log.csv"
 
 
 def cost_per_query(model: str, input_tokens: float, output_tokens: float) -> float:
-    p = PRICES_PER_1K_TOKENS[model]
-    return (input_tokens / 1000) * p["input"] + (output_tokens / 1000) * p["output"]
+    p = PRICES_PER_1M_TOKENS[model]
+    return (
+        (input_tokens / 1_000_000) * p["input"]
+        + (output_tokens / 1_000_000) * p["output"]
+    )
 
 
 def _load_routed_traffic():
@@ -56,7 +63,7 @@ def _load_routed_traffic():
 
 def main():
     print("Estimated cost per query (fixed avg token assumptions):")
-    for model in PRICES_PER_1K_TOKENS:
+    for model in PRICES_PER_1M_TOKENS:
         c = cost_per_query(model, AVG_INPUT_TOKENS, AVG_OUTPUT_TOKENS)
         print(f"  {model}: ${c:.6f}  (${c * 1000:.2f} per 1000 queries)")
 
@@ -75,13 +82,20 @@ def main():
         )
 
     hybrid_cost = (
-        ratio_simple * cost_per_query("llama-3.1-8b-instant", AVG_INPUT_TOKENS, AVG_OUTPUT_TOKENS)
-        + (1 - ratio_simple) * cost_per_query("openai/gpt-oss-120b", AVG_INPUT_TOKENS, AVG_OUTPUT_TOKENS)
+        ratio_simple
+        * cost_per_query(_model_config.cheap, AVG_INPUT_TOKENS, AVG_OUTPUT_TOKENS)
+        + (1 - ratio_simple)
+        * cost_per_query(
+            _model_config.primary, AVG_INPUT_TOKENS, AVG_OUTPUT_TOKENS
+        )
     )
 
-    print(f"\nHybrid router ({int(ratio_simple * 100)}% simple / "
-          f"{int((1 - ratio_simple) * 100)}% complex): "
-          f"${hybrid_cost:.6f} per query (${hybrid_cost * 1000:.2f} per 1000 queries)")
+    print(
+        f"\nHybrid router ({int(ratio_simple * 100)}% simple / "
+        f"{int((1 - ratio_simple) * 100)}% complex): "
+        f"${hybrid_cost:.6f} per query "
+        f"(${hybrid_cost * 1000:.2f} per 1000 queries)"
+    )
     print(f"[{source_note}]")
 
 

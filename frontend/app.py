@@ -12,16 +12,15 @@ Deploy:       Streamlit Community Cloud, main file path = frontend/app.py
 Required secrets (Streamlit Cloud -> App settings -> Secrets, or a local
 .streamlit/secrets.toml):
     GROQ_API_KEY = "..."
-    HUGGINGFACEHUB_API_TOKEN = "..."
     QDRANT_URL = "..."
     QDRANT_API_KEY = "..."
     RESUME_SCREENER_URL = "..."   # optional, screen_resume degrades gracefully without it
 """
 import os
+import pathlib
 import sys
 import time
 import uuid
-import pathlib
 
 import streamlit as st
 
@@ -42,8 +41,8 @@ if str(_REPO_ROOT) not in sys.path:
 
 # --- Bridge Streamlit secrets into os.environ so agent.py / vectorstore.py
 # --- (which read via os.getenv, unchanged from the Render version) keep working ---
-_REQUIRED_SECRETS = ("GROQ_API_KEY", "HUGGINGFACEHUB_API_TOKEN", "QDRANT_URL", "QDRANT_API_KEY")
-_OPTIONAL_SECRETS = ("RESUME_SCREENER_URL",)
+_REQUIRED_SECRETS = ("GROQ_API_KEY", "QDRANT_URL", "QDRANT_API_KEY")
+_OPTIONAL_SECRETS = ("RESUME_SCREENER_URL", "PRIMARY_MODEL", "CHEAP_MODEL")
 
 _missing = []
 for _key in _REQUIRED_SECRETS + _OPTIONAL_SECRETS:
@@ -63,10 +62,11 @@ if _missing:
     )
     st.stop()
 
-from qdrant_client.http.models import Filter, FieldCondition, MatchValue, PointStruct
+import io
+
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from pypdf import PdfReader
-import io
+from qdrant_client.http.models import FieldCondition, Filter, MatchValue, PointStruct
 
 # agent.py / vectorstore.py construct network clients (Qdrant, Groq/OpenAI,
 # HF embeddings) at module import time. Streamlit reruns this entire script
@@ -80,12 +80,11 @@ import io
 # st.cache_resource forces this init to run exactly ONCE per process no
 # matter how many times the script reruns, and shares the same objects
 # across all reruns and all users hitting this instance.
-from src.agent import run_agent as _run_agent, stream_agent as _stream_agent  # noqa: E402
-from src.vectorstore import (  # noqa: E402
-    get_vectorstore as _get_vectorstore_raw,
-    _get_client as _get_client_raw,
-    COLLECTION_NAME,
-)
+from src.agent import run_agent as _run_agent  # noqa: E402
+from src.agent import stream_agent as _stream_agent
+from src.vectorstore import COLLECTION_NAME
+from src.vectorstore import _get_client as _get_client_raw
+from src.vectorstore import get_vectorstore as _get_vectorstore_raw  # noqa: E402
 
 
 @st.cache_resource(show_spinner="Connecting to the knowledge base and model provider...")

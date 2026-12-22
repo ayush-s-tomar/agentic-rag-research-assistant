@@ -1,5 +1,4 @@
-"""
-Phase 3a — Tools the agent can call.
+"""Tools the agent can call.
 
 - retrieve_docs: search the Qdrant Cloud vector store
 - screen_resume: call your fine-tuned LoRA resume screener (llm-finetune-resume-screener project),
@@ -8,28 +7,31 @@ Phase 3a — Tools the agent can call.
   accordingly — a real cost/latency tradeoff, not a label.
 """
 import os
+
 import requests
 from langchain_core.tools import tool
 from langchain_openai import ChatOpenAI
+
+from src.model_config import classify_complexity, get_model_config
+
 try:
     from vectorstore import get_vectorstore
 except ImportError:
     from src.vectorstore import get_vectorstore
 
 _db = get_vectorstore()
+_model_config = get_model_config()
 
-# Two Groq models at very different price/capability points. The router picks
-# between them based on a cheap heuristic (query length) rather than paying
-# gpt-oss-120b pricing/latency for questions that don't need it.
 _ROUTED_MODELS = {
-    "simple": "llama-3.1-8b-instant",
-    "complex": "openai/gpt-oss-120b",
+    "simple": _model_config.cheap,
+    "complex": _model_config.primary,
 }
 
 _router_llms = {
     name: ChatOpenAI(
         model=model_id,
         temperature=0,
+        max_tokens=8192,
         api_key=os.getenv("GROQ_API_KEY"),
         base_url="https://api.groq.com/openai/v1",
     )
@@ -65,14 +67,6 @@ def screen_resume(resume_text: str) -> str:
         return f"Resume screener unavailable ({e}). Is the local service running?"
 
 
-def _classify_complexity(query: str) -> str:
-    """Word-count heuristic. Crude on purpose — the point is a near-zero-cost
-    gate that avoids paying gpt-oss-120b latency/price for short factual asks.
-    Replace with a trained classifier if the heuristic misroutes in practice.
-    """
-    return "complex" if len(query.split()) > 40 else "simple"
-
-
 @tool
 def route_query(query: str, complexity: str = "auto") -> str:
     """Answer a query using a cheap or large Groq model depending on complexity.
@@ -82,7 +76,7 @@ def route_query(query: str, complexity: str = "auto") -> str:
     routing decision is verifiable in the response rather than just claimed.
     """
     if complexity not in ("simple", "complex"):
-        complexity = _classify_complexity(query)
+        complexity = classify_complexity(query)
 
     model_id = _ROUTED_MODELS[complexity]
     llm = _router_llms[complexity]

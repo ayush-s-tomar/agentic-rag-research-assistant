@@ -1,7 +1,13 @@
 venv/
+.venv/
 __pycache__/
 *.pyc
 .env
+*.log
+*.log.*
+data/*
+!data/raw/
+!data/chroma_db/
 data/chroma_db/*
 !data/chroma_db/.gitkeep
 data/raw/*
