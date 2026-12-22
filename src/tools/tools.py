@@ -13,13 +13,12 @@ from langchain_core.tools import tool
 from langchain_openai import ChatOpenAI
 
 from src.model_config import classify_complexity, get_model_config
+from src.vectorstore import (
+    QDRANT_UNAVAILABLE_MESSAGE,
+    get_vectorstore,
+)
 
-try:
-    from vectorstore import get_vectorstore
-except ImportError:
-    from src.vectorstore import get_vectorstore
-
-_db = get_vectorstore()
+_db = None
 _model_config = get_model_config()
 
 _ROUTED_MODELS = {
@@ -39,12 +38,22 @@ _router_llms = {
 }
 
 
+def _get_db():
+    global _db
+    if _db is None:
+        _db = get_vectorstore()
+    return _db
+
+
 @tool
 def retrieve_docs(query: str) -> str:
     """Search the document knowledge base and return the most relevant chunks."""
     # k=6 (was 4) so cross-document questions have a better chance of pulling
     # relevant chunks from more than one source document.
-    docs = _db.similarity_search(query, k=6)
+    try:
+        docs = _get_db().similarity_search(query, k=6)
+    except Exception:
+        return QDRANT_UNAVAILABLE_MESSAGE
     if not docs:
         return "No relevant documents found."
     return "\n\n---\n\n".join(d.page_content for d in docs)
